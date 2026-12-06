@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="es"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cortadora de perfiles</title>
+<style>
+:root{--bg:#14171c;--card:#1e232b;--bd:#2d343f;--tx:#e8ecf1;--mut:#8b95a5;--ac:#f5a623;--ok:#3ecf8e;--er:#ef5350}
+*{box-sizing:border-box}
+body{margin:0 auto;background:var(--bg);color:var(--tx);font-family:system-ui,Segoe UI,Roboto,sans-serif;padding:12px;max-width:900px}
+h1{font-size:1.2rem;margin:4px 0 12px}
+h2{font-size:1rem;margin:0 0 10px;color:var(--ac)}
+h3{font-size:.85rem;margin:10px 0 0;color:var(--mut);grid-column:1/-1;border-bottom:1px solid var(--bd);padding-bottom:4px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{background:#2b333f;color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:10px 14px;font-size:.95rem;cursor:pointer}
+button:active{background:#3a4453}
+button.p{background:var(--ac);color:#111;border-color:var(--ac);font-weight:600}
+button.d{background:var(--er);border-color:var(--er);font-weight:700}
+button.s.on{background:var(--ac);color:#111}
+input,select{background:#10141a;color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:8px;font-size:.95rem;width:100%}
+.pos{display:flex;gap:12px;flex-wrap:wrap}
+.pos div{flex:1;min-width:140px;background:#10141a;border-radius:8px;padding:10px;text-align:center}
+.pos b{display:block;font-size:1.7rem;font-variant-numeric:tabular-nums}
+.pos small{color:var(--mut)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+label{font-size:.8rem;color:var(--mut);display:block;margin-bottom:3px}
+.chk{display:flex;align-items:center;gap:6px;font-size:.9rem}
+.chk input{width:auto}
+table{width:100%;border-collapse:collapse}
+td,th{padding:4px;text-align:left;font-size:.85rem;color:var(--mut)}
+tr.cur td{background:#2a2412}
+#st,#ind{font-size:.85rem}
+#ind{color:var(--mut);margin-top:8px}
+#alarm{display:none;background:var(--er);color:#fff;border-radius:8px;padding:10px;margin-top:10px;font-size:.9rem}
+.mv{color:var(--ac)}.id{color:var(--ok)}
+nav{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto}
+nav button{flex:1;white-space:nowrap}
+nav button.on{background:var(--ac);color:#111;border-color:var(--ac);font-weight:600}
+.tab{display:none}
+#dialwrap{max-width:340px;margin:0 auto}
+#dial{width:100%;height:auto;display:block;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+#dial .seg{stroke:#14171c;stroke-width:2;cursor:pointer}
+#dial .sx{fill:#26354a}
+#dial .sy{fill:#24402f}
+#dial .seg:hover{filter:brightness(1.5)}
+#dial .seg:active{fill:var(--ac)}
+#dial text{fill:var(--tx);font-size:9px;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+#dial .ax{font-size:13px;font-weight:700;fill:var(--ac)}
+#dial .cb{fill:#2b333f;stroke:var(--bd);stroke-width:1.5;cursor:pointer}
+#dial .cb:hover{fill:#3a4453}
+#dial .cb:active{fill:var(--ac)}
+#dial .cbt{font-size:10px;font-weight:600}
+#dial .ctr{fill:#10141a;stroke:var(--ac);stroke-width:2;cursor:pointer}
+#dial .ctr:active{fill:var(--ac)}
+.hint{font-size:.8rem;color:var(--mut);text-align:center;margin:8px 0 0}
+.cust{margin-top:14px;border-top:1px solid var(--bd);padding-top:12px;display:grid;gap:10px}
+.cust .row{flex-wrap:nowrap}
+.cust input{flex:1;min-width:70px}
+.cust button{padding:10px 12px}
+.tab.on{display:block}
+#toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:var(--er);padding:10px 16px;border-radius:8px;display:none;max-width:90%}
+</style></head><body>
+<h1>Cortadora de perfiles</h1>
+
+<div class="card">
+  <div class="pos">
+    <div><small>X · Avance</small><b id="px">0.00</b><small>mm</small></div>
+    <div><small>Y · Giro</small><b id="py">0.00</b><small>grados</small></div>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <span id="st">Conectando...</span>
+    <span style="flex:1"></span>
+    <button onclick="api('/api/stop')">Parar</button>
+    <button class="d" onclick="api('/api/estop')">E-STOP</button>
+  </div>
+  <div id="ind"></div>
+  <div id="alarm"><span id="almsg"></span> <button onclick="api('/api/clear')" style="margin-left:8px;padding:4px 10px">Limpiar</button></div>
+</div>
+
+<nav>
+  <button id="m-jog"    onclick="showTab('jog')">Jog</button>
+  <button id="m-cortes" onclick="showTab('cortes')">Cortes</button>
+  <button id="m-config" onclick="showTab('config')">Configuración</button>
+</nav>
+
+<div class="card tab" id="t-jog">
+  <h2>Control manual (Jog)</h2>
+  <div id="dialwrap"><svg id="dial" viewBox="0 0 320 320" role="group" aria-label="Control jog"></svg></div>
+  <p class="hint">Cada anillo es un paso distinto, del centro hacia afuera: 0.1 · 1 · 10 · 100
+    (mm en X, grados en Y). Derecha/izquierda = X+/X−, arriba/abajo = Y+/Y−. El centro va a 0,0.</p>
+  <div class="cust">
+    <div>
+      <label>X · distancia personalizada (mm)</label>
+      <div class="row">
+        <button onclick="custMove('x',-1)">◀ −</button>
+        <input id="cx" type="number" step="any" placeholder="mm">
+        <button onclick="custMove('x',1)">+ ▶</button>
+        <button onclick="custGoto('x')" title="Ir a la posición absoluta indicada">Ir a</button>
+      </div>
+    </div>
+    <div>
+      <label>Y · ángulo personalizado (°)</label>
+      <div class="row">
+        <button onclick="custMove('y',-1)">↺ −</button>
+        <input id="cy" type="number" step="any" placeholder="grados">
+        <button onclick="custMove('y',1)">+ ↻</button>
+        <button onclick="custGoto('y')" title="Ir a la posición absoluta indicada">Ir a</button>
+      </div>
+    </div>
+    <p class="hint" style="margin:0;text-align:left">«−» y «+» mueven esa distancia respecto a la posición actual (escribe el valor en positivo).
+     «Ir a» lleva el eje a la posición absoluta indicada.</p>
+  </div>
+  <div class="row" style="margin-top:10px;justify-content:center">
+    <button onclick="api('/api/zero?axis=x')">Cero X</button>
+    <button onclick="api('/api/zero?axis=y')">Cero Y</button>
+    <button id="enb" onclick="toggleEn()">Motores</button>
+  </div>
+</div>
+
+<div class="card tab" id="t-cortes">
+  <h2>Cortes</h2>
+  <div class="row" style="margin-bottom:8px">
+    <div style="flex:1;min-width:200px"><label>Modo de longitud (eje X)</label>
+      <select id="mode">
+        <option value="abs">Absoluta (desde el cero de X)</option>
+        <option value="rel">Relativa (avance desde la posición actual)</option>
+      </select></div>
+  </div>
+  <table><thead><tr><th>#</th><th>Longitud (mm)</th><th>Ángulo (°)</th><th></th></tr></thead>
+  <tbody id="cuts"></tbody></table>
+  <div class="row" style="margin-top:10px">
+    <button onclick="addCut()">+ Añadir corte</button>
+    <button class="p" onclick="nextCut()">Posicionar siguiente ▶</button>
+    <button onclick="idx=0;render()">Reiniciar lista</button>
+  </div>
+</div>
+
+<div class="card tab" id="t-config">
+  <h2>Configuración</h2>
+  <div class="grid" id="cfg"></div>
+  <div class="row" style="margin-top:12px">
+    <button class="p" onclick="saveCfg()">Guardar configuración</button>
+  </div>
+  <p style="font-size:.8rem;color:var(--mut);margin:10px 0 0">
+   Pasos/mm = (200 × micropasos) ÷ mm por vuelta del motor. Pasos/° = (200 × micropasos × reducción) ÷ 360.
+   Al terminar el homing, la posición vale el valor de «Posición tras homing» (el punto ya retirado del final de carrera).
+   Si cambias pasos/mm o pasos/° hay que repetir el homing.</p>
+
+  <hr style="border:0;border-top:1px solid var(--bd);margin:18px 0">
+  <h2>WiFi</h2>
+  <div id="wst" class="hint" style="text-align:left;margin:0 0 10px"></div>
+  <div class="grid">
+    <div><label>Red (SSID)</label><input id="w_ssid" type="text" maxlength="32" autocomplete="off"></div>
+    <div><label>Clave</label><input id="w_pass" type="password" maxlength="63" autocomplete="new-password" placeholder="Vacía = conservar"></div>
+    <div><label>Nombre en la red (mDNS)</label><input id="w_host" type="text" maxlength="32" placeholder="cortadora"></div>
+  </div>
+  <label class="chk" style="margin-top:8px"><input type="checkbox" onchange="$('w_pass').type=this.checked?'text':'password'"><span>Mostrar clave</span></label>
+  <div class="row" style="margin-top:10px">
+    <button id="wscan" onclick="scanWifi()">Buscar redes</button>
+    <select id="w_nets" style="flex:1;min-width:180px;display:none" onchange="pickNet()"></select>
+  </div>
+  <div class="row" style="margin-top:12px">
+    <button class="p" onclick="saveWifi()">Guardar WiFi y reiniciar</button>
+  </div>
+  <p class="hint" style="text-align:left">Al guardar, la placa se reinicia (hay que repetir el homing) y la página queda en
+   <b id="w_url">http://cortadora.local</b>. Si en ~15 s no logra conectarse, crea la red «<span id="w_ap">CortePerfiles</span>»
+   para que puedas corregir los datos.</p>
+</div>
+<div id="toast"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+function toast(m,ok){const t=$('toast');t.textContent=m;t.style.background=ok?'var(--ok)':'var(--er)';t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)}
+async function api(p){
+  const ac=new AbortController(),to=setTimeout(()=>ac.abort(),8000);
+  try{const r=await fetch(p,{signal:ac.signal,cache:'no-store'});const j=await r.json();if(!j.ok)toast(j.error||'Error');return j}
+  catch(e){toast('Sin conexión');return{ok:false}}
+  finally{clearTimeout(to)}
+}
+
+/* ---------- Estado ---------- */
+let en=true;
+function fmtUp(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d}d ${h}h`:h?`${h}h ${m}m`:`${m}m`}
+let pollFails=0,pollPause=false;
+async function poll(){
+  if(document.hidden||pollPause){setTimeout(poll,1500);return}
+  const ac=new AbortController(),to=setTimeout(()=>ac.abort(),3000);
+  try{
+    const j=await (await fetch('/api/status',{signal:ac.signal,cache:'no-store'})).json();
+    pollFails=0;
+    $('px').textContent=j.x.toFixed(2);$('py').textContent=j.y.toFixed(2);
+    en=j.en;
+    $('st').innerHTML=(j.homing?'<span class="mv">● Homing...</span>':j.moving?'<span class="mv">● En movimiento</span>':'<span class="id">● Detenido</span>')+' · '+j.ip;
+    $('ind').textContent=`Home X ${j.homedX?'✔':'✖'} · Home Y ${j.homedY?'✔':'✖'} · Final X ${j.endX?'●':'○'} · Final Y ${j.endY?'●':'○'} · RAM ${Math.round(j.heap/1024)} KB · activa ${fmtUp(j.up)}`;
+    const al=$('alarm');
+    if(j.alarm){al.style.display='block';$('almsg').textContent='⚠ '+j.alarm}else al.style.display='none';
+    $('enb').textContent='Motores: '+(en?'ON':'OFF');
+  }catch(e){pollFails++;$('st').textContent='Sin conexión'+(pollFails>2?' · reintentando...':'')}
+  clearTimeout(to);
+  setTimeout(poll,pollFails?Math.min(5000,500*pollFails):400);   // la siguiente solo cuando termina la anterior
+}
+poll();
+function toggleEn(){api('/api/enable?on='+(en?0:1))}
+
+/* ---------- Jog (dial circular) ---------- */
+const DIAL={cx:160,cy:160,rings:[[24,52,0.1],[52,80,1],[80,108,10],[108,136,100]]};
+function pt(r,a){const t=a*Math.PI/180;return[(DIAL.cx+r*Math.cos(t)).toFixed(1),(DIAL.cy+r*Math.sin(t)).toFixed(1)]}
+function sector(r1,r2,a1,a2){
+  const[x1,y1]=pt(r2,a1),[x2,y2]=pt(r2,a2),[x3,y3]=pt(r1,a2),[x4,y4]=pt(r1,a1);
+  return `M${x1} ${y1}A${r2} ${r2} 0 0 1 ${x2} ${y2}L${x3} ${y3}A${r1} ${r1} 0 0 0 ${x4} ${y4}Z`;
+}
+function buildDial(){
+  const D=[
+    {ax:'x',sg:1, a1:-45,a2:45, cls:'sx',lab:'X+',u:'mm'},
+    {ax:'y',sg:-1,a1:45, a2:135,cls:'sy',lab:'Y−',u:'°'},
+    {ax:'x',sg:-1,a1:135,a2:225,cls:'sx',lab:'X−',u:'mm'},
+    {ax:'y',sg:1, a1:225,a2:315,cls:'sy',lab:'Y+',u:'°'}
+  ];
+  let h='';
+  D.forEach(d=>{
+    const am=(d.a1+d.a2)/2;
+    DIAL.rings.forEach(([r1,r2,st])=>{
+      const[tx,ty]=pt((r1+r2)/2,am);
+      h+=`<path class="seg ${d.cls}" d="${sector(r1,r2,d.a1,d.a2)}" data-u="/api/move?${d.ax}=${d.sg*st}&amp;r${d.ax}=1"><title>${d.lab} ${st} ${d.u}</title></path><text x="${tx}" y="${ty}">${st}</text>`;
+    });
+    const[lx,ly]=pt(148,am);
+    h+=`<text class="ax" x="${lx}" y="${ly}">${d.lab}</text>`;
+  });
+  [[0,0,'HOME','X','/api/home?axis=x','Home X',''],
+   [268,0,'HOME','Y','/api/home?axis=y','Home Y',''],
+   [0,268,'HOME','XY','/api/home?axis=xy','Home X e Y',''],
+   [268,268,'CERO','XY','/api/zero?axis=xy','Poner X e Y en cero','¿Poner X e Y en cero aquí? Esto invalida el homing.']
+  ].forEach(([x,y,l1,l2,u,t,c])=>{
+    h+=`<g data-u="${u}" data-c="${c}"><title>${t}</title><rect class="cb" x="${x}" y="${y}" width="52" height="52" rx="8"/><text class="cbt" x="${x+26}" y="${y+19}">${l1}</text><text class="cbt" x="${x+26}" y="${y+34}">${l2}</text></g>`;
+  });
+  h+=`<g data-u="/api/move?x=0&amp;y=0"><title>Ir a 0,0</title><circle class="ctr" cx="160" cy="160" r="24"/><text class="cbt" x="160" y="160">0,0</text></g>`;
+  $('dial').innerHTML=h;
+}
+/* ---------- Jog personalizado ---------- */
+function custVal(a){
+  const v=parseFloat($('c'+a).value);
+  if(isNaN(v)){toast('Escribe un valor en '+(a==='x'?'mm':'grados'));return null}
+  return v;
+}
+function custMove(a,sg){
+  const v=custVal(a);if(v===null)return;
+  if(v<0){toast('Escribe el valor en positivo; el signo lo da el botón');return}
+  api(`/api/move?${a}=${sg*v}&r${a}=1`);
+}
+function custGoto(a){
+  const v=custVal(a);if(v===null)return;
+  api(`/api/move?${a}=${v}`);
+}
+buildDial();
+$('dial').addEventListener('click',e=>{
+  const el=e.target.closest('[data-u]');
+  if(!el)return;
+  if(el.dataset.c&&!confirm(el.dataset.c))return;
+  api(el.dataset.u);
+});
+
+/* ---------- Cortes ---------- */
+let cuts=[{l:500,a:90},{l:500,a:45}],idx=0;
+function render(){
+  const tb=$('cuts');tb.innerHTML='';
+  cuts.forEach((c,i)=>{
+    const tr=document.createElement('tr');if(i===idx)tr.className='cur';
+    tr.innerHTML=`<td>${i+1}</td>
+     <td><input type="number" step="0.1" value="${c.l}" onchange="cuts[${i}].l=parseFloat(this.value)"></td>
+     <td><input type="number" step="0.1" value="${c.a}" onchange="cuts[${i}].a=parseFloat(this.value)"></td>
+     <td class="row"><button onclick="goCut(${i})">Ir</button><button onclick="cuts.splice(${i},1);render()">✕</button></td>`;
+    tb.appendChild(tr)})
+}
+function addCut(){const l=cuts[cuts.length-1]||{l:0,a:90};cuts.push({l:l.l,a:l.a});render()}
+async function goCut(i){
+  idx=i;const c=cuts[i];
+  if(isNaN(c.l)||isNaN(c.a)){toast('Valores inválidos');return}
+  const rel=$('mode').value==='rel'?1:0;
+  const j=await api(`/api/move?x=${c.l}&y=${c.a}&rx=${rel}&ry=0&cut=1`);
+  if(j.ok){idx=Math.min(i+1,cuts.length);render()}
+}
+function nextCut(){if(idx>=cuts.length){toast('Lista completada',true);return}goCut(idx)}
+render();
+
+/* ---------- Configuración ---------- */
+const G=[
+ {t:'Movimiento',
+  f:[['stepsMm','Pasos por mm (X)'],['stepsDeg','Pasos por grado (Y)'],
+     ['vX','Vel. máx X (mm/s)'],['aX','Aceleración X (mm/s²)'],
+     ['vY','Vel. máx Y (°/s)'],['aY','Aceleración Y (°/s²)'],
+     ['minX','Límite mín X (mm)'],['maxX','Límite máx X (mm)']],
+  b:[['invX','Invertir dirección X'],['invY','Invertir dirección Y'],['invEn','Invertir ENABLE']]},
+ {t:'Homing X',
+  f:[['homeFastX','Vel. rápida (mm/s)'],['homeSlowX','Vel. lenta (mm/s)'],
+     ['backoffX','Retroceso (mm)'],['offsetX','Posición tras homing (mm)']],
+  b:[['homeXEn','Usar homing en X'],['homeDirPosX','Final de carrera en sentido +']]},
+ {t:'Homing Y',
+  f:[['homeFastY','Vel. rápida (°/s)'],['homeSlowY','Vel. lenta (°/s)'],
+     ['backoffY','Retroceso (°)'],['offsetY','Posición tras homing (°)']],
+  b:[['homeYEn','Usar homing en Y'],['homeDirPosY','Sensor en sentido +']]},
+ {t:'General',f:[],
+  b:[['invEndstop','Finales NC (lógica invertida)'],['requireHome','Exigir homing antes de cortar']]}
+];
+(function(){const g=$('cfg');
+ G.forEach(x=>{
+  g.insertAdjacentHTML('beforeend',`<h3>${x.t}</h3>`);
+  x.f.forEach(([k,t])=>g.insertAdjacentHTML('beforeend',`<div><label>${t}</label><input type="number" step="any" id="c_${k}"></div>`));
+  x.b.forEach(([k,t])=>g.insertAdjacentHTML('beforeend',`<div class="chk"><input type="checkbox" id="c_${k}"><span>${t}</span></div>`));
+ });
+})();
+async function loadCfg(){
+  const c=await (await fetch('/api/config')).json();
+  G.forEach(x=>{x.f.forEach(([k])=>$('c_'+k).value=c[k]);x.b.forEach(([k])=>$('c_'+k).checked=c[k])});
+}
+async function saveCfg(){
+  const q=[];
+  G.forEach(x=>{x.f.forEach(([k])=>q.push(k+'='+$('c_'+k).value));x.b.forEach(([k])=>q.push(k+'='+($('c_'+k).checked?1:0)))});
+  const j=await api('/api/config?'+q.join('&'));
+  if(j.ok){toast('Configuración guardada',true);loadCfg()}
+}
+loadCfg();
+
+/* ---------- WiFi ---------- */
+async function loadWifi(){
+  try{
+    const w=await (await fetch('/api/wifi')).json();
+    $('w_ssid').value=w.ssid;$('w_host').value=w.host;$('w_pass').value='';
+    $('w_ap').textContent=w.apSsid;
+    $('w_url').textContent='http://'+w.host+'.local';
+    $('wst').textContent=w.mode==='STA'
+      ?`Conectado a «${w.ssid}» · IP ${w.ip} · señal ${w.rssi} dBm`
+      :`Modo punto de acceso «${w.apSsid}» · IP ${w.ip} · no conectado a «${w.ssid}»`;
+  }catch(e){}
+}
+async function scanWifi(){
+  const b=$('wscan');b.disabled=true;b.textContent='Buscando...';pollPause=true;
+  try{
+    const j=await (await fetch('/api/wifi/scan')).json();
+    const s=$('w_nets');s.innerHTML='';
+    const o0=document.createElement('option');o0.value='';
+    o0.textContent=j.nets.length?'Elige una red…':'No se encontraron redes';s.appendChild(o0);
+    j.nets.sort((a,b)=>b.rssi-a.rssi).forEach(n=>{
+      const o=document.createElement('option');o.value=n.ssid;
+      o.textContent=`${n.ssid} (${n.rssi} dBm${n.open?' · abierta':''})`;s.appendChild(o)});
+    s.style.display='block';
+  }catch(e){toast('Error al buscar redes')}
+  b.disabled=false;b.textContent='Buscar redes';pollPause=false;
+}
+function pickNet(){const v=$('w_nets').value;if(v){$('w_ssid').value=v;$('w_pass').value='';$('w_pass').focus()}}
+async function saveWifi(){
+  const ssid=$('w_ssid').value.trim(),host=$('w_host').value.trim();
+  if(!ssid){toast('Escribe el nombre de la red');return}
+  if(!confirm('Se guardará el WiFi y la placa se reiniciará. Tendrás que repetir el homing. ¿Continuar?'))return;
+  try{
+    const r=await fetch('/api/wifi',{method:'POST',body:new URLSearchParams({ssid:ssid,pass:$('w_pass').value,host:host})});
+    const j=await r.json();
+    if(!j.ok){toast(j.error||'Error');return}
+    toast('Guardado. Reiniciando: reconéctate en unos segundos',true);
+  }catch(e){toast('Sin conexión')}
+}
+
+/* ---------- Menú de pestañas ---------- */
+const TABS=['jog','cortes','config'];
+function showTab(n){
+  if(!TABS.includes(n))n='cortes';
+  TABS.forEach(t=>{
+    $('t-'+t).classList.toggle('on',t===n);
+    $('m-'+t).classList.toggle('on',t===n);
+  });
+  if(location.hash!=='#'+n)history.replaceState(null,'','#'+n);
+  if(n==='config'){loadCfg();loadWifi()}   // refresca los valores al entrar
+}
+showTab(location.hash.slice(1));
+</script></body></html>
